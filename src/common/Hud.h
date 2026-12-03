@@ -68,6 +68,20 @@ struct HudState {
     float altitude_m  = 0.0f;   // altitud en metros
     float speed_ms    = 0.0f;   // velocidad (TAS) en m/s
     float vspeed_ms   = 0.0f;   // velocidad vertical en m/s (positivo = sube)
+    int checkpoints_passed = 0; // checkpoints de navegacion completados
+    int checkpoints_total = 0;  // cantidad total del circuito
+
+    // Minimapa: posiciones y colores de los checkpoints, y pose horizontal del avion.
+    struct PuertaMinimapa {
+        float x;
+        float z;
+        glm::vec3 color;
+    };
+    std::vector<PuertaMinimapa> puertas_minimapa;
+    float avion_x = 0.0f;
+    float avion_z = 0.0f;
+    float avion_fx = 0.0f;
+    float avion_fz = 0.0f;
 };
 
 namespace hud {

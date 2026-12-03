@@ -9,6 +9,10 @@ BUILD_DIR := build
 BIN_DIR := bin
 TARGET := $(BIN_DIR)/flight-simulator.exe
 
+# Create directories through cmd.exe so the recipes work even when make uses
+# Windows' default command shell (where `mkdir -p` is not supported).
+MKDIR_P = cmd.exe /d /c "if not exist $(subst /,\,$(patsubst %/,%,$(1))) mkdir $(subst /,\,$(patsubst %/,%,$(1)))"
+
 CPPFLAGS := -I$(GLAD_DIR)/include -I$(DLFDM_INC_DIRS) -Ithird_party -Ithird_party/FastNoiseLite -Isrc -Isrc/common
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra
 CFLAGS := -O2 -Wall -Wextra
@@ -21,6 +25,8 @@ DLFDM_OBJECTS := $(patsubst %.cpp,$(BUILD_DIR)/%.o,$(DLFDM_SOURCES))
 COMMON_SOURCES := \
 	src/common/Aircraft.cpp \
 	src/common/CameraSystem.cpp \
+	src/common/Circuit.cpp \
+	src/common/CircuitVisual.cpp \
 	src/common/GroundContact.cpp \
 	src/common/Hud.cpp \
 	src/common/HudGeometry.cpp \
@@ -39,19 +45,19 @@ OBJECTS := $(BUILD_DIR)/main.o $(BUILD_DIR)/glad.o $(COMMON_OBJECTS) $(DLFDM_OBJ
 all: $(TARGET)
 
 $(TARGET): $(OBJECTS)
-	@mkdir -p $(BIN_DIR)
+	@$(call MKDIR_P,$(BIN_DIR))
 	$(CXX) $(OBJECTS) -o $@ $(LDLIBS)
 
 $(BUILD_DIR)/main.o: $(SOURCES_CPP)
-	@mkdir -p $(BUILD_DIR)
+	@$(call MKDIR_P,$(BUILD_DIR))
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/glad.o: $(SOURCES_C)
-	@mkdir -p $(BUILD_DIR)
+	@$(call MKDIR_P,$(BUILD_DIR))
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/%.o: %.cpp
-	@mkdir -p $(dir $@)
+	@$(call MKDIR_P,$(dir $@))
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 run: $(TARGET)
@@ -60,12 +66,12 @@ run: $(TARGET)
 TEST_TARGET := $(BIN_DIR)/flight-integration-test.exe
 TEST_OBJECT := $(BUILD_DIR)/tests/flight_integration_test.o
 
-$(TEST_TARGET): $(TEST_OBJECT) $(BUILD_DIR)/src/common/InputHandler.o $(BUILD_DIR)/src/common/GroundContact.o $(BUILD_DIR)/src/common/Terrain.o $(BUILD_DIR)/src/common/CameraSystem.o $(BUILD_DIR)/src/common/HudGeometry.o $(DLFDM_OBJECTS)
-	@mkdir -p $(BIN_DIR)
+$(TEST_TARGET): $(TEST_OBJECT) $(BUILD_DIR)/src/common/InputHandler.o $(BUILD_DIR)/src/common/GroundContact.o $(BUILD_DIR)/src/common/Terrain.o $(BUILD_DIR)/src/common/CameraSystem.o $(BUILD_DIR)/src/common/HudGeometry.o $(BUILD_DIR)/src/common/Circuit.o $(DLFDM_OBJECTS)
+	@$(call MKDIR_P,$(BIN_DIR))
 	$(CXX) $^ -o $@ $(LDLIBS)
 
 $(TEST_OBJECT): tests/flight_integration_test.cpp
-	@mkdir -p $(dir $@)
+	@$(call MKDIR_P,$(dir $@))
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 test: $(TEST_TARGET)

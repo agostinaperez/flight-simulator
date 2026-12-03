@@ -21,6 +21,7 @@
 #include "common/Aircraft.h"
 #include "common/CameraCommand.h"
 #include "common/CameraSystem.h"
+#include "common/Circuit.h"
 #include "common/FlightData.h"
 #include "common/GroundContact.h"
 #include "common/Hud.h"
@@ -259,11 +260,71 @@ glm::vec3 calcular_color_horizonte(
     return glm::pow(srgb, glm::vec3(2.2f));
 }
 
+// Construye un circuito de navegacion a la misma altitud que el avion. Los dos
+// primeros checkpoints quedan sobre el rumbo inicial; los siguientes forman
+// una curva amplia que cierra el recorrido.
+std::vector<circuito::Gate> construir_circuito(const glm::vec3& inicio) {
+    constexpr float kAncho = 160.0f;  // ancho de la abertura.
+    constexpr float kAlto = 80.0f;    // alto de la abertura.
+
+    // El avion arranca mirando hacia -Z. Las primeras puertas quedan alineadas
+    // con ese rumbo para que la ruta comience de forma sencilla.
+    const std::vector<glm::vec3> desplazamientos{
+        {0.0f, 0.0f, -350.0f},
+        {0.0f, 0.0f, -850.0f},
+        {450.0f, 0.0f, -1150.0f},
+        {900.0f, 0.0f, -650.0f},
+        {600.0f, 0.0f, 0.0f},
+    };
+    std::vector<glm::vec3> posicion;
+    posicion.reserve(desplazamientos.size());
+    for (const glm::vec3& desplazamiento : desplazamientos) {
+        posicion.push_back(inicio + desplazamiento);
+    }
+
+    // Cada puerta mira a la siguiente; la ultima mira a la primera (cierra).
+    std::vector<circuito::Gate> puertas;
+    for (std::size_t i = 0; i < posicion.size(); ++i) {
+        const std::size_t siguiente = (i + 1) % posicion.size();
+        circuito::Gate puerta;
+        puerta.pos = posicion[i];
+        puerta.normal = glm::normalize(
+            posicion[siguiente] - posicion[i]);
+        puerta.width = kAncho;
+        puerta.height = kAlto;
+        puertas.push_back(puerta);
+    }
+    return puertas;
+}
+
+// Dibuja una lista de RenderItem con el shader iluminado: por cada pieza fija su
+// matriz de modelo, su matriz normal y su material, y dibuja su malla indexada.
+// La usan tanto las piezas del avion como las barras de las puertas.
+void dibujar_items(const Shader& shader, const std::vector<RenderItem>& items,
+                   int modelo, int matriz_normal, int kd, int ks, int ns) {
+    for (const RenderItem& pieza : items) {
+        shader.set_uniform(modelo, pieza.model);
+        // La matriz normal corrige la orientacion al transformar normales bajo
+        // escala no uniforme (placas del avion y barras de las puertas).
+        const glm::mat3 normal = glm::transpose(
+            glm::inverse(glm::mat3(pieza.model)));
+        shader.set_uniform(matriz_normal, normal);
+        shader.set_uniform(kd, pieza.material.kd);
+        shader.set_uniform(ks, pieza.material.ks);
+        shader.set_uniform(ns, pieza.material.ns);
+        glBindVertexArray(pieza.mesh->vao());
+        glDrawElements(
+            GL_TRIANGLES, pieza.mesh->count(), GL_UNSIGNED_INT, nullptr);
+    }
+}
+
 void actualizar_telemetria(GLFWwindow* ventana,
                            const dlfdm::AircraftState& estado,
                            const dlfdm::ControlInputs& controles,
                            bool pausado, bool contacto_terreno,
-                           const char* vista) {
+                           const char* vista,
+                           std::size_t puertas_pasadas,
+                           std::size_t puertas_total) {
     // La telemetria se muestra en el titulo de la ventana, no dentro de la
     // escena. La conversion de posicion/actitud esta centralizada en FlightData.
     const float altitud = -estado.inertial_position.z; // NED: Z positivo apunta abajo.
@@ -276,6 +337,7 @@ void actualizar_telemetria(GLFWwindow* ventana,
            << " deg | roll " << static_cast<int>(glm::degrees(estado.phi))
            << " deg | throttle "
            << static_cast<int>(controles.throttle * 100.0f) << "%"
+           << " | circuito " << puertas_pasadas << '/' << puertas_total
            << " | vista " << vista;
     if (pausado) {
         titulo << " | PAUSADO";
@@ -487,6 +549,15 @@ int main() {
             // Metros de mundo que representa cada repeticion de textura del fondo.
             const float metros_por_tesela = ancho_terreno / kTeselasTextura;
 
+            // Circuito de checkpoints: cinco puertas alrededor de la posicion
+            // inicial. El Tracker lleva el orden y detecta los cruces; Circuit
+            // construye los marcos visuales que se dibujan con el shader iluminado.
+            const std::vector<circuito::Gate> puertas =
+                construir_circuito(posicion_inicial.position);
+            circuito::Tracker circuito(puertas);
+            circuito::Circuit circuit_visual;
+            circuit_visual.init(puertas);
+
             // Cambiar estos valores modifica color/direccion de la luz,
             // ambiente, niebla y correccion gamma para todos los objetos.
             Iluminacion iluminacion{
@@ -532,6 +603,7 @@ int main() {
                 << "WASD: baston (cabeceo y alabeo) | Flechas: potencia y timon\n"
                 << "Espacio: pausa | F: alambre | C: cambiar vista | Escape: salir\n"
                 << "Vistas: orbital, persecucion y cabina (tecla C)\n"
+                << "Circuito: atraviesa las 5 puertas de colores en orden\n"
                 << "Mouse izquierdo: orbitar | mouse derecho: acercar/alejar\n";
 
             double anterior = glfwGetTime(); // Marca de tiempo del cuadro previo.
@@ -540,6 +612,8 @@ int main() {
             bool en_contacto_terreno = false; // Estado que se muestra en telemetria.
             std::vector<RenderItem> piezas_avion;
             piezas_avion.reserve(7U); // El modelo visual se compone de siete piezas.
+            std::vector<RenderItem> barras_circuito;
+            barras_circuito.reserve(circuit_visual.bar_count()); // 4 barras por puerta.
 
             while (glfwWindowShouldClose(ventana) == GLFW_FALSE) {
                 // Atiende teclado, mouse y eventos de ventana antes de actualizar.
@@ -564,6 +638,11 @@ int main() {
                     // cero, uno o varios pasos durante un cuadro renderizado.
                     acumulador += frame_dt;
                     while (acumulador >= kPasoFijo) {
+                        // Posicion del avion ANTES del paso, para detectar el
+                        // cruce de puertas entre esta posicion y la siguiente.
+                        const glm::vec3 pos_anterior =
+                            to_world(fdm.getState()).position;
+
                         // Integra las ecuaciones del avion un paso usando los mandos actuales.
                         fdm.update(aplicacion.entradas.controls());
                         // Se copia el estado porque el contacto con suelo puede corregirlo.
@@ -581,6 +660,20 @@ int main() {
                             // Guarda en el solver el estado que ya fue corregido.
                             fdm.setState(estado_corregido);
                         }
+
+                        // Detecta el cruce de puertas entre la posicion anterior
+                        // y la corregida, e informa el evento por consola.
+                        const circuito::Event evento = circuito.update(
+                            pos_anterior, posicion_corregida.position);
+                        if (evento == circuito::Event::Passed) {
+                            std::cout << "[Circuito] puerta " << circuito.passed()
+                                      << '/' << circuito.total() << " atravesada\n";
+                        } else if (evento == circuito::Event::WrongOrder) {
+                            std::cout << "[Circuito] puerta fuera de orden ignorada\n";
+                        } else if (evento == circuito::Event::Missed) {
+                            std::cout << "[Circuito] se paso por el costado de la puerta\n";
+                        }
+
                         // Consume exactamente un paso de la deuda de simulacion.
                         acumulador -= kPasoFijo;
                     }
@@ -609,6 +702,34 @@ int main() {
                 hud_estado.altitude_m  = -estado.inertial_position.z;
                 hud_estado.speed_ms    = glm::length(estado.body_velocity);
                 hud_estado.vspeed_ms   = -fdm.get_state_dot().ned_position_dot.z;
+                hud_estado.checkpoints_passed =
+                    static_cast<int>(circuito.passed());
+                hud_estado.checkpoints_total =
+                    static_cast<int>(circuito.total());
+
+                // Minimapa: estado de cada checkpoint y posicion/direccion del avion.
+                hud_estado.puertas_minimapa.clear();
+                hud_estado.puertas_minimapa.reserve(circuito.total());
+                const std::vector<circuito::Gate>& puertas = circuito.gates();
+                for (std::size_t i = 0; i < puertas.size(); ++i) {
+                    circuito::Estado estado_puerta;
+                    if (i < circuito.next_index()) {
+                        estado_puerta = circuito::Estado::Pasada;
+                    } else if (i == circuito.next_index()) {
+                        estado_puerta = circuito::Estado::Siguiente;
+                    } else {
+                        estado_puerta = circuito::Estado::Futura;
+                    }
+                    hud_estado.puertas_minimapa.push_back({
+                        puertas[i].pos.x, puertas[i].pos.z,
+                        circuito::color_estado(estado_puerta)});
+                }
+                hud_estado.avion_x = mundo.position.x;
+                hud_estado.avion_z = mundo.position.z;
+                const glm::vec3 morro = glm::vec3(
+                    orientacion * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f));
+                hud_estado.avion_fx = morro.x;
+                hud_estado.avion_fz = morro.z;
                 hud.set_state(hud_estado);
 
                 // La telemetria se refresca cada intervalo, no necesariamente en cada frame.
@@ -619,7 +740,8 @@ int main() {
                         ventana, estado, aplicacion.entradas.controls(),
                         aplicacion.entradas.paused(),
                         en_contacto_terreno,
-                        aplicacion.camara.mode_name());
+                        aplicacion.camara.mode_name(),
+                        circuito.passed(), circuito.total());
                 }
 
                 // El modo se elige con F; afecta a terreno, avion y cubo del fondo.
@@ -687,23 +809,19 @@ int main() {
                     avion_proyeccion, camara.projection);
                 enviar_iluminacion(
                     shader_avion, luz_avion, iluminacion, ojo);
-                for (const RenderItem& pieza : piezas_avion) {
-                    // Cada pieza puede tener modelo y material propios, aunque
-                    // todas comparten shader, vista, proyeccion e iluminacion.
-                    shader_avion.set_uniform(avion_modelo, pieza.model);
-                    const glm::mat3 matriz_normal = glm::transpose(
-                        glm::inverse(glm::mat3(pieza.model)));
-                    // La matriz normal corrige la orientacion al transformar normales.
-                    shader_avion.set_uniform(
-                        avion_matriz_normal, matriz_normal);
-                    shader_avion.set_uniform(avion_kd, pieza.material.kd);
-                    shader_avion.set_uniform(avion_ks, pieza.material.ks);
-                    shader_avion.set_uniform(avion_ns, pieza.material.ns);
-                    glBindVertexArray(pieza.mesh->vao()); // Activa la geometria de esta pieza.
-                    glDrawElements(
-                        GL_TRIANGLES, pieza.mesh->count(),
-                        GL_UNSIGNED_INT, nullptr);
-                }
+                // Dibuja las piezas del avion (cada una con su modelo y material).
+                dibujar_items(
+                    shader_avion, piezas_avion, avion_modelo,
+                    avion_matriz_normal, avion_kd, avion_ks, avion_ns);
+
+                // Dibuja las puertas del circuito con el mismo shader iluminado
+                // del avion. La puerta siguiente se marca en verde antes de
+                // dibujar, para que el orden sea visible en pantalla.
+                circuit_visual.set_next(circuito.next_index());
+                circuit_visual.collect(barras_circuito);
+                dibujar_items(
+                    shader_avion, barras_circuito, avion_modelo,
+                    avion_matriz_normal, avion_kd, avion_ks, avion_ns);
 
                 // El HUD se dibuja ULTIMO, en una segunda pasada con proyeccion
                 // ortografica en pixeles: queda siempre por encima de la escena.

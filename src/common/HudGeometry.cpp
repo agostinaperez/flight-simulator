@@ -45,6 +45,7 @@ const Glifo kFuente[] = {
     {'+', {".....","..#..","..#..","#####","..#..","..#..","....."}},
     {'.', {".....",".....",".....",".....",".....",".##..",".##.."}},
     {'/', {"....#","....#","...#.","..#..",".#...","#....","#...."}},
+    {'#', {"#####","#####","#####","#####","#####","#####","#####"}},
     // --- digitos ---
     {'0', {".###.","#...#","#...#","#...#","#...#","#...#",".###."}},
     {'1', {"..#..",".##..","..#..","..#..","..#..","..#..",".###."}},
@@ -408,6 +409,18 @@ void build_hud(const HudState& s, int width, int height,
     build_text(texto_hdg, glm::vec2(cx - ancho_hdg * 0.5f, h - 34.0f),
                2.0f, kColorHud, glyphs);
 
+    // Progreso de navegacion: queda fijo en el HUD y confirma cada checkpoint.
+    const std::string texto_circuito =
+        s.checkpoints_total > 0 &&
+                s.checkpoints_passed >= s.checkpoints_total
+            ? "CIRCUITO COMPLETO"
+            : "CHECKPOINT " + std::to_string(s.checkpoints_passed) + "/" +
+                  std::to_string(s.checkpoints_total);
+    const float ancho_circuito = text_width(texto_circuito, 2.0f);
+    build_text(texto_circuito,
+               glm::vec2(cx - ancho_circuito * 0.5f, h - 54.0f),
+               2.0f, kColorHud, glyphs);
+
     // --- AYUDA DE CONTROLES (esquina superior izquierda) ----------------------
     // Recordatorio fijo de los mandos, en la misma fuente que el resto del HUD.
     // Solo usa mayusculas, digitos y '/', que son los caracteres de la fuente.
@@ -424,6 +437,83 @@ void build_hud(const HudState& s, int width, int height,
     for (const char* texto : ayudas) {
         build_text(texto, glm::vec2(help_x, help_y), help_escala, kColorHud, glyphs);
         help_y -= help_espacio;
+    }
+
+    // Minimapa: checkpoints vistos desde arriba y posicion/rumbo del avion.
+    if (!s.puertas_minimapa.empty()) {
+        const float lado = std::min(w, h) * 0.26f;
+        const float mx = w * 0.16f;
+        const float my = 14.0f;
+
+        float min_x = s.avion_x, max_x = s.avion_x;
+        float min_z = s.avion_z, max_z = s.avion_z;
+        for (const auto& p : s.puertas_minimapa) {
+            min_x = std::min(min_x, p.x);
+            max_x = std::max(max_x, p.x);
+            min_z = std::min(min_z, p.z);
+            max_z = std::max(max_z, p.z);
+        }
+        const float ancho_mundo = std::max(max_x - min_x, 1.0f);
+        const float alto_mundo = std::max(max_z - min_z, 1.0f);
+        min_x -= ancho_mundo * 0.18f;
+        max_x += ancho_mundo * 0.18f;
+        min_z -= alto_mundo * 0.18f;
+        max_z += alto_mundo * 0.18f;
+
+        const float escala = lado / std::max(max_x - min_x, max_z - min_z);
+        auto a_mapa = [&](float x, float z) {
+            return glm::vec2(mx + (x - min_x) * escala,
+                             my + (max_z - z) * escala);
+        };
+
+        build_text("RUTA", glm::vec2(mx, my + lado + 8.0f),
+                   2.0f, kColorHud, glyphs);
+        linea(glm::vec2(mx, my), glm::vec2(mx + lado, my), 0.9f, lines);
+        linea(glm::vec2(mx + lado, my), glm::vec2(mx + lado, my + lado), 0.9f, lines);
+        linea(glm::vec2(mx + lado, my + lado), glm::vec2(mx, my + lado), 0.9f, lines);
+        linea(glm::vec2(mx, my + lado), glm::vec2(mx, my), 0.9f, lines);
+
+        const float medio = 8.0f;
+        float u0 = 0.0f, v0 = 0.0f, du = 0.0f, dv = 0.0f;
+        glyph_uv('#', u0, v0, du, dv);
+        std::vector<glm::vec2> puntos_ruta;
+        puntos_ruta.reserve(s.puertas_minimapa.size());
+        for (const auto& p : s.puertas_minimapa) {
+            const glm::vec2 c = a_mapa(p.x, p.z);
+            puntos_ruta.push_back(c);
+            Glyph g;
+            g.pos = glm::vec2(c.x - medio, c.y - medio);
+            g.size = glm::vec2(medio * 2.0f, medio * 2.0f);
+            g.uv = glm::vec2(u0, v0);
+            g.uv_size = glm::vec2(du, dv);
+            g.color = p.color;
+            g.alpha = 1.0f;
+            glyphs.push_back(g);
+        }
+        for (std::size_t i = 0; i < puntos_ruta.size(); ++i) {
+            const std::size_t siguiente = (i + 1) % puntos_ruta.size();
+            linea(puntos_ruta[i], puntos_ruta[siguiente], 0.75f, lines);
+        }
+
+        const glm::vec2 av = a_mapa(s.avion_x, s.avion_z);
+        glm::vec2 dir(s.avion_fx, -s.avion_fz);
+        const float largo_dir = glm::length(dir);
+        if (largo_dir > 1.0e-4f) {
+            dir /= largo_dir;
+        } else {
+            dir = glm::vec2(0.0f, 1.0f);
+        }
+        const float punta = 11.0f;
+        const float base = 6.0f;
+        const glm::vec2 tip(av.x + dir.x * punta, av.y + dir.y * punta);
+        const glm::vec2 perp(-dir.y, dir.x);
+        const glm::vec2 izq(av.x - dir.x * base + perp.x * base,
+                            av.y - dir.y * base + perp.y * base);
+        const glm::vec2 der(av.x - dir.x * base - perp.x * base,
+                            av.y - dir.y * base - perp.y * base);
+        linea(tip, izq, 1.0f, lines);
+        linea(tip, der, 1.0f, lines);
+        linea(izq, der, 1.0f, lines);
     }
 }
 

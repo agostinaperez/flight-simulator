@@ -1,4 +1,5 @@
 #include "common/CameraSystem.h"
+#include "common/Circuit.h"
 #include "common/FlightData.h"
 #include "common/GroundContact.h"
 #include "common/Hud.h"
@@ -393,6 +394,112 @@ int main() {
         }
         if (!hay_horizonte) {
             std::cerr << "El indicador de actitud no dibujo la linea del horizonte.\n";
+            return 1;
+        }
+    }
+
+    // --- Circuito: deteccion de cruces y orden ---------------------------------
+    // Una puerta en el origen, mirando hacia +Z, de 60 m de ancho por 30 m de alto.
+    circuito::Gate puerta0;
+    puerta0.pos = glm::vec3(0.0f, 0.0f, 0.0f);
+    puerta0.normal = glm::vec3(0.0f, 0.0f, 1.0f);
+    puerta0.width = 60.0f;
+    puerta0.height = 30.0f;
+
+    // Una segunda puerta 100 m mas adelante (misma direccion).
+    circuito::Gate puerta1 = puerta0;
+    puerta1.pos = glm::vec3(0.0f, 0.0f, 100.0f);
+
+    // Cruce VALIDO: el segmento atraviesa el plano por el centro de la abertura.
+    if (circuito::detect(puerta0, glm::vec3(0, 0, -10), glm::vec3(0, 0, 10)) !=
+        circuito::Crossing::Gate) {
+        std::cerr << "detect no reconocio un cruce valido por el centro.\n";
+        return 1;
+    }
+    // Aproximacion SIN cruce: el segmento queda del mismo lado del plano.
+    if (circuito::detect(puerta0, glm::vec3(0, 0, -10), glm::vec3(0, 0, -5)) !=
+        circuito::Crossing::None) {
+        std::cerr << "detect marco cruce cuando no se atraveso el plano.\n";
+        return 1;
+    }
+    // Cruce del PLANO por fuera de la abertura (el punto de cruce queda a 50 m
+    // del centro, mas alla de la mitad del ancho = 30 m).
+    if (circuito::detect(puerta0, glm::vec3(0, 0, -10), glm::vec3(100, 0, 10)) !=
+        circuito::Crossing::Plane) {
+        std::cerr << "detect no distinguio el paso por el costado.\n";
+        return 1;
+    }
+
+    const std::vector<circuito::Gate> dos{puerta0, puerta1};
+
+    // ORDEN VALIDO: cruzar la puerta 0 y despues la 1 completa el circuito.
+    {
+        circuito::Tracker tracker(dos);
+        if (tracker.update(glm::vec3(0, 0, -10), glm::vec3(0, 0, 10)) !=
+                circuito::Event::Passed ||
+            tracker.passed() != 1U) {
+            std::cerr << "El tracker no avanzo al cruzar la primera puerta.\n";
+            return 1;
+        }
+        if (tracker.update(glm::vec3(0, 0, 90), glm::vec3(0, 0, 110)) !=
+                circuito::Event::Passed ||
+            !tracker.finished()) {
+            std::cerr << "El tracker no completo el circuito en orden.\n";
+            return 1;
+        }
+    }
+
+    // FUERA DE ORDEN: cruzar la puerta 1 antes que la 0 no avanza el circuito.
+    {
+        circuito::Tracker tracker(dos);
+        if (tracker.update(glm::vec3(0, 0, 90), glm::vec3(0, 0, 110)) !=
+                circuito::Event::WrongOrder ||
+            tracker.passed() != 0U) {
+            std::cerr << "El tracker acepto una puerta fuera de orden.\n";
+            return 1;
+        }
+    }
+
+    // APROXIMACION QUE NO ATRAVIESA: cruzar el plano por el costado no avanza.
+    {
+        circuito::Tracker tracker(dos);
+        if (tracker.update(glm::vec3(0, 0, -10), glm::vec3(100, 0, 10)) !=
+                circuito::Event::Missed ||
+            tracker.passed() != 0U) {
+            std::cerr << "El tracker avanza con un cruce por el costado.\n";
+            return 1;
+        }
+        // Despues del fallo, un cruce valido SI debe avanzar.
+        if (tracker.update(glm::vec3(0, 0, -10), glm::vec3(0, 0, 10)) !=
+            circuito::Event::Passed) {
+            std::cerr << "El tracker no se recupero tras un cruce por el costado.\n";
+            return 1;
+        }
+    }
+
+    // --- Navegacion: demora relativa al morro ---------------------------------
+    // Avion nivelado mirando hacia -Z (norte), en el origen.
+    {
+        const FlightData actitud{};   // psi=0 -> morro a -Z
+        const glm::mat4 orientacion = orientacion_vuelo(actitud);
+        const glm::vec3 desde(0.0f, 0.0f, 0.0f);
+
+        // Objetivo al norte (-Z): demora 0.
+        if (!cerca(circuito::bearing_relativo(
+                       desde, orientacion, glm::vec3(0, 0, -100)), 0.0f, 1.0e-3f)) {
+            std::cerr << "bearing_relativo: el objetivo al frente no da demora 0.\n";
+            return 1;
+        }
+        // Objetivo al este (+X): demora +90 (a la derecha).
+        if (!cerca(circuito::bearing_relativo(
+                       desde, orientacion, glm::vec3(100, 0, 0)), 90.0f, 1.0e-3f)) {
+            std::cerr << "bearing_relativo: el objetivo a la derecha no da +90.\n";
+            return 1;
+        }
+        // Objetivo al oeste (-X): demora -90 (a la izquierda).
+        if (!cerca(circuito::bearing_relativo(
+                       desde, orientacion, glm::vec3(-100, 0, 0)), -90.0f, 1.0e-3f)) {
+            std::cerr << "bearing_relativo: el objetivo a la izquierda no da -90.\n";
             return 1;
         }
     }

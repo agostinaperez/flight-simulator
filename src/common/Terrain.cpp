@@ -1,6 +1,5 @@
 // Terrain.cpp — implementación del generador de malla de terreno.
-// Este archivo NO toca OpenGL: solo fabrica números (Vertex + índices) en RAM,
-// igual que Primitives.cpp. La subida a la GPU la hace el módulo Mesh.
+// Este archivo NO toca OpenGL: solo fabrica números (Vertex + índices) en RAM, igual que Primitives.cpp. La subida a la GPU la hace el módulo Mesh.
 
 #include "Terrain.h"
 

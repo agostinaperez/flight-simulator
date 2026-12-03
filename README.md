@@ -1,6 +1,6 @@
 # Flight Simulator
 
-Simulador de acrobacias aereas, Agostina Pérez López, 2026
+Simulador de vuelo con circuito de navegación, Agostina Pérez López, 2026
 
 ## Dependencias
 
@@ -17,10 +17,10 @@ OpenGL se provee mediante el driver de Windows. El FDM `dlfdm` esta integrado de
 
 ### Controles
 
-- `W` / `S`: baston adelante o atras (bajar o elevar el morro).
+- `W` / `S`: cabeceo (W sube el morro, S lo baja).
 - `A` / `D`: alabeo mediante los alerones.
 - Flecha izquierda / derecha: timon de direccion.
-- Flecha arriba / abajo: aumentar o reducir potencia.
+- Flecha arriba / abajo: aumentar o reducir potencia (recorre todo el rango en aproximadamente un segundo; la velocidad del avion cambia gradualmente).
 - `Espacio`: pausar o reanudar la simulacion.
 - Mouse izquierdo y arrastre: orbitar la camara alrededor del avion.
 - Mouse derecho y arrastre: acercar o alejar la camara.
@@ -28,7 +28,7 @@ OpenGL se provee mediante el driver de Windows. El FDM `dlfdm` esta integrado de
 - `F`: alternar el modo de dibujo en alambre.
 - `Escape`: cerrar la ventana.
 
-Los mandos de las superficies (cabeceo, alabeo y timon) se auto-centran al soltar la tecla, volviendo a su posicion de trim; la potencia se mantiene donde se la dejo. Cambian mientras se mantiene la tecla, recorren su rango más rápido que antes para facilitar la recuperación de una picada, y quedan limitados por los rangos definidos en los parametros de la aeronave. La telemetria de altitud, velocidad, pitch, roll, potencia y vista activa aparece en el titulo de la ventana y en la consola.
+Los mandos de las superficies se auto-centran hacia el trim al soltar la tecla; la potencia se mantiene donde se la dejo. El elevador y el timon recorren 30°/s, y los alerones 45°/s, dentro de los rangos definidos por los parametros de la aeronave. El retorno es proporcional a la diferencia con el trim (equivalente al 10% por cuadro a 60 Hz), pero independiente de la tasa de cuadros. La telemetria de altitud, velocidad, pitch, roll, potencia, vista activa y progreso del circuito aparece en el titulo de la ventana y en la consola.
 
 ## Camara: tres vistas
 
@@ -44,14 +44,30 @@ aeronave. Al redimensionar la ventana la proyeccion se recalcula en las tres vis
 
 ## HUD
 
-El HUD dibuja cuatro instrumentos sobre la escena, actualizados en cada cuadro con los datos del FDM:
+El HUD dibuja los instrumentos sobre la escena, actualizados en cada cuadro con los datos del FDM:
 
 - Actitud: escalera de cabeceo (barras que se mueven con el cabeceo y rotan con el alabeo), simbolo de referencia fijo y arco de alabeo (escala de banqueo).
 - Velocidad: cinta vertical a la izquierda con marcas y lectura numerica (m/s).
 - Altitud: cinta vertical a la derecha con marcas y lectura numerica (m), más la velocidad vertical.
 - Rumbo: lectura numerica centrada arriba.
+- Navegacion: un rombo sobre la linea del horizonte marca hacia donde queda la proxima puerta (izquierda/derecha del morro) y, bajo el rumbo, se lee la distancia y la demora en grados (`PROX NNNN M +NN`).
 
 Los instrumentos se dibujan por instancias (una sola llamada para todas las líneas y otra para todo el texto), el texto usa una fuente bitmap 5x7 embebida (en un atlas) y los bordes se desvanecen con mezcla de colores. El HUD se dibuja en una segunda pasada con proyeccion ortografica en pixeles, siempre por encima de la escena.
+
+## Circuito y checkpoints
+
+El circuito de navegación tiene cinco checkpoints visibles distribuidos alrededor de la posición inicial. Hay que atravesarlos en orden:
+
+- Cada puerta mira a la siguiente, cerrando una vuelta completa.
+- La puerta por la que hay que pasar se marca en verde; las ya pasadas quedan violeta y las futuras amarillo. Al pasar una, su color cambia y el siguiente objetivo queda verde.
+- El cruce se detecta contra el plano de la puerta y cuando el avion pasa de un lado al otro dentro de un paso del FDM, cruzo el plano. Solo cuenta como atravesada si el punto de cruce quedo DENTRO de la abertura.
+- Atravesar una puerta que no es la siguiente (fuera de orden) o pasar por el costado no avanza el circuito.
+
+El HUD muestra continuamente `CHECKPOINT N/5` y confirma `CIRCUITO COMPLETO` al terminar; el progreso también aparece en el título de la ventana y cada cruce se informa en la consola. La detección y el orden viven en `src/common/Circuit.{h,cpp}` (CPU puro); los marcos visuales en `src/common/CircuitVisual.cpp`.
+
+## Minimapa
+
+En la zona inferior izquierda, el minimapa muestra el circuito desde arriba: los checkpoints usan sus colores de estado y el avion aparece como una flecha que indica su rumbo. La vista encuadra el circuito y la posicion actual del avion; el norte (-Z) queda hacia arriba. Está separado de la cinta de velocidad para mantener legibles ambos elementos.
 
 ## Contacto con el terreno
 
@@ -70,5 +86,5 @@ mingw32-make clean
 .\bin\flight-simulator.exe (en windows)
 ```
 
-`make test` comprueba la conversion NED/OpenGL, los limites y pausa de mandos, la respuesta del FDM al aleron y al elevador, el contacto sobre la triangulacion del terreno, la estabilidad del trim durante 60 segundos, las tres vistas de camara (orbital, persecucion y cabina, incluido el redimensionado) y la fuente y geometria del HUD (glifos, formato de numeros y construccion de instrumentos).
+`make test` comprueba la conversion NED/OpenGL, los limites y pausa de mandos, la respuesta del FDM al aleron y al elevador, el contacto sobre la triangulacion del terreno, la estabilidad del trim durante 60 segundos, las tres vistas de camara (orbital, persecucion y cabina, incluido el redimensionado), la fuente y geometria del HUD, el circuito (deteccion de cruces validos, fuera de orden y pasadas por el costado).
 Las dependencias de terceros se documentan en `third_party/README.md`; la dependencia `dlfdm` conserva su propio README y licencia en `libs/dlfdm/`.

@@ -6,11 +6,16 @@
 #include <cmath>
 
 namespace {
-//las velocidades se multiplican x el elapsed time
+// Tasas de deflexion comparables a las del otro simulador (grados por segundo).
+constexpr float kElevatorRate = glm::radians(30.0f);
+constexpr float kAileronRate = glm::radians(45.0f);
+constexpr float kRudderRate = glm::radians(30.0f);
+constexpr float kThrottleRate = 1.0f;
 
-constexpr float kSurfaceRate = 1.1f; //velocidad a la q las teclas mueven elevador, alerones y timon
-constexpr float kCenteringRate = 1.5f; //velocidad a lo q esos mandos vuelven a la posicion neutral al soltar las teclas
-constexpr float kThrottleRate = 0.5f; //velocidad a la q cambia la potencia
+// El otro proyecto acerca cada mando un 10% al trim por cuadro. Se usa 60 Hz
+// como referencia, y se ajusta el factor segun dt para que no dependa de FPS.
+constexpr float kCenteringFractionAt60Hz = 0.1f;
+constexpr float kCenteringReferenceHz = 60.0f;
 
 } // namespace sin nombre para q solo se usen en este archivo
 
@@ -31,28 +36,28 @@ void InputHandler::update(GLFWwindow* window, float dt) {
 
     //USO LOS CONTROLS DE LA LIBRERÍA dlfdm
     
-    // WASD es el baston: W empuja (morro abajo), S tira (morro arriba).
+    // W tira del baston (morro arriba) y S lo empuja (morro abajo).
     if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) {
-        controls_.elevator += kSurfaceRate * elapsed;
+        controls_.elevator -= kElevatorRate * elapsed;
     }
     if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) {
-        controls_.elevator -= kSurfaceRate * elapsed;
+        controls_.elevator += kElevatorRate * elapsed;
     }
 
     // A y D desplazan el baston lateralmente (alabeo).
     if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) {
-        controls_.aileron += kSurfaceRate * elapsed;
+        controls_.aileron += kAileronRate * elapsed;
     }
     if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) {
-        controls_.aileron -= kSurfaceRate * elapsed;
+        controls_.aileron -= kAileronRate * elapsed;
     }
 
     // Las flechas laterales mueven el timon; arriba/abajo cambian la potencia.
     if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS) {
-        controls_.rudder += kSurfaceRate * elapsed;
+        controls_.rudder += kRudderRate * elapsed;
     }
     if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS) {
-        controls_.rudder -= kSurfaceRate * elapsed;
+        controls_.rudder -= kRudderRate * elapsed;
     }
     if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS) {
         controls_.throttle += kThrottleRate * elapsed;
@@ -61,15 +66,15 @@ void InputHandler::update(GLFWwindow* window, float dt) {
         controls_.throttle -= kThrottleRate * elapsed;
     }
 
-    // Auto-centrado: las superficies vuelven al neutro al soltar su tecla. La potencia NO se centra: se mantiene donde el piloto la dejo.
-    //[&] es la función de captura de la lambda, e indica q puede usar variables locales de entorno por referencia, como
-    //en este caso el elapsed. auto deja q c++ deduzca el tipo de la lambda
-    auto centrar = [&](float& mando, float neutro) { //mando es una referencia, o sea puede modificar el control original
-        //me fijo si estoy lo suficientemente cerca del neutro como para fijarlo ahí. Si sí, lo hago. Sino, lo voy acercando de a poco
-        if (std::abs(mando - neutro) <= kCenteringRate * elapsed) {
+    // Auto-centrado proporcional: las superficies vuelven al trim al soltar
+    // la tecla. La potencia no se centra y conserva el valor elegido.
+    const float factor_centrado = 1.0f - std::pow(
+        1.0f - kCenteringFractionAt60Hz,
+        elapsed * kCenteringReferenceHz);
+    auto centrar = [&](float& mando, float neutro) {
+        mando += (neutro - mando) * factor_centrado;
+        if (std::abs(mando - neutro) < 1.0e-4f) {
             mando = neutro;
-        } else {
-            mando += (mando > neutro ? -1.0f : 1.0f) * kCenteringRate * elapsed;
         }
     };
     const bool elevator_mantenido = glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS;

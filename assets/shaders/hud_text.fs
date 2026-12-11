@@ -1,11 +1,4 @@
-// hud_text.fs — Fragment shader del HUD para TEXTO.
-//
-// SIN #version: se concatena con la linea de version. La "tinta" de cada glifo
-// esta en el canal ALFA del atlas (blanco = letra, transparente = fondo). El
-// color de salida es el color del HUD multiplicado por esa cobertura y por la
-// opacidad de la instancia. Con la mezcla de colores activa, el borde suave del
-// glifo se combina con lo que ya esta dibujado (la escena) detras del HUD.
-
+//Fragment shader del HUD para TEXTO.
 in vec2 v_uv;
 in vec3 v_color;
 in float v_alpha;

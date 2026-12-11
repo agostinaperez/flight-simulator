@@ -76,6 +76,38 @@ que apunta hacia abajo; la velocidad de ascenso se conserva. El despeje depende 
 
 ## Compilar y ejecutar
 
+### Ubuntu
+
+Instalar las herramientas de compilacion y las bibliotecas de desarrollo:
+
+```bash
+sudo apt update
+sudo apt install build-essential make libglfw3-dev libglm-dev libgl1-mesa-dev
+```
+
+Desde la raiz del proyecto, compilar y ejecutar:
+
+```bash
+make
+make run
+```
+
+Para compilar y ejecutar las pruebas de integracion:
+
+```bash
+make test
+```
+
+Para borrar los archivos generados:
+
+```bash
+make clean
+```
+
+El simulador requiere un entorno grafico y un driver compatible con OpenGL 4.6.
+
+### Windows (MSYS2 MINGW64)
+
 Desde la raiz del proyecto:
 
 ```bash
@@ -83,7 +115,6 @@ mingw32-make
 mingw32-make run
 mingw32-make test
 mingw32-make clean
-.\bin\flight-simulator.exe (en windows)
 ```
 
 `make test` comprueba la conversion NED/OpenGL, los limites y pausa de mandos, la respuesta del FDM al aleron y al elevador, el contacto sobre la triangulacion del terreno, la estabilidad del trim durante 60 segundos, las tres vistas de camara (orbital, persecucion y cabina, incluido el redimensionado), la fuente y geometria del HUD, el circuito (deteccion de cruces validos, fuera de orden y pasadas por el costado).

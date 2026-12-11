@@ -4,6 +4,7 @@
 #include "common/GroundContact.h"
 #include "common/Hud.h"
 #include "common/InputHandler.h"
+#include "common/Material.h"
 
 #include <GLFW/glfw3.h>
 #include <dlfdm/fdmsolver.h>
@@ -24,6 +25,12 @@ bool cerca(float actual, float esperado, float tolerancia) {
 } // namespace
 
 int main() {
+    const Material material_default;
+    if (glm::length(material_default.ka - material_default.kd) > 1.0e-6f) {
+        std::cerr << "El coeficiente ambiente no coincide con kd por defecto.\n";
+        return 1;
+    }
+
     const dlfdm::AircraftParameters aircraft = dlfdm::jettrainer::load_model();
     const dlfdm::TrimPoint trim = dlfdm::jettrainer::get_trim_condition(
         dlfdm::jettrainer::TrimCondition::kISA5000TAS150);
@@ -214,7 +221,7 @@ int main() {
         }
     }
 
-    // Vista de persecucion: la camara queda atras del avion y mira hacia delante.
+    // Vista de persecucion: la camara queda atras del avion y mira hacia adelante.
     camara.cycle_mode();
     if (camara.mode() != CameraMode::Chase) {
         std::cerr << "cycle_mode no avanzo a la vista de persecucion.\n";
@@ -224,12 +231,12 @@ int main() {
     {
         const glm::vec3 hacia_camara = eye(camara.data().view) - pos;
         if (glm::dot(hacia_camara, morro) >= 0.0f) {
-            std::cerr << "La vista de persecucion no queda detras del avion.\n";
+            std::cerr << "La vista de persecucion no queda atras del avion.\n";
             return 1;
         }
         const glm::vec3 vista = glm::normalize(dir_vista(camara.data().view));
         if (glm::dot(vista, morro) < 0.5f) {
-            std::cerr << "La vista de persecucion no mira hacia delante.\n";
+            std::cerr << "La vista de persecucion no mira hacia adelante.\n";
             return 1;
         }
     }
@@ -300,10 +307,10 @@ int main() {
     // --- HUD: fuente y geometria (CPU puro, sin OpenGL) ------------------------
     // La fuente cubre digitos y mayusculas, pero no minusculas.
     {
-        float u0, v0, du, dv;
-        if (!hud::glyph_uv('A', u0, v0, du, dv) ||
-            !hud::glyph_uv('0', u0, v0, du, dv) ||
-            hud::glyph_uv('a', u0, v0, du, dv)) {
+        float u0, v0;
+        if (!hud::glyph_uv('A', u0, v0) ||
+            !hud::glyph_uv('0', u0, v0) ||
+            hud::glyph_uv('a', u0, v0)) {
             std::cerr << "La fuente del HUD no cubre el conjunto esperado.\n";
             return 1;
         }
@@ -312,8 +319,8 @@ int main() {
             std::cerr << "Las metricas de la fuente son invalidas.\n";
             return 1;
         }
-        if (du <= 0.0f || dv <= 0.0f || u0 < 0.0f || v0 < 0.0f || u0 + du > 1.0f) {
-            std::cerr << "El UV de un glifo queda fuera del atlas.\n";
+        if (u0 < 0.0f || u0 >= 1.0f || v0 < 0.0f || v0 >= 1.0f) {
+            std::cerr << "El origen UV de un glifo queda fuera del atlas.\n";
             return 1;
         }
         // El atlas tiene el tamano justo para todos los glifos (RGBA).
@@ -473,33 +480,6 @@ int main() {
         if (tracker.update(glm::vec3(0, 0, -10), glm::vec3(0, 0, 10)) !=
             circuito::Event::Passed) {
             std::cerr << "El tracker no se recupero tras un cruce por el costado.\n";
-            return 1;
-        }
-    }
-
-    // --- Navegacion: demora relativa al morro ---------------------------------
-    // Avion nivelado mirando hacia -Z (norte), en el origen.
-    {
-        const FlightData actitud{};   // psi=0 -> morro a -Z
-        const glm::mat4 orientacion = orientacion_vuelo(actitud);
-        const glm::vec3 desde(0.0f, 0.0f, 0.0f);
-
-        // Objetivo al norte (-Z): demora 0.
-        if (!cerca(circuito::bearing_relativo(
-                       desde, orientacion, glm::vec3(0, 0, -100)), 0.0f, 1.0e-3f)) {
-            std::cerr << "bearing_relativo: el objetivo al frente no da demora 0.\n";
-            return 1;
-        }
-        // Objetivo al este (+X): demora +90 (a la derecha).
-        if (!cerca(circuito::bearing_relativo(
-                       desde, orientacion, glm::vec3(100, 0, 0)), 90.0f, 1.0e-3f)) {
-            std::cerr << "bearing_relativo: el objetivo a la derecha no da +90.\n";
-            return 1;
-        }
-        // Objetivo al oeste (-X): demora -90 (a la izquierda).
-        if (!cerca(circuito::bearing_relativo(
-                       desde, orientacion, glm::vec3(-100, 0, 0)), -90.0f, 1.0e-3f)) {
-            std::cerr << "bearing_relativo: el objetivo a la izquierda no da -90.\n";
             return 1;
         }
     }

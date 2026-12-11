@@ -1,16 +1,14 @@
-// CircuitVisual.cpp — la parte VISUAL del circuito (dueña de la malla del marco).
+// la parte visuak del circuito 
 //
-// Aca SI se toca OpenGL (a traves de Mesh). Construye una sola malla de cubo
-// unidad y, por cada puerta, cuatro matrices de modelo (dos postes + travesano
-// superior e inferior) escalando esa malla. El color de cada puerta va en el
-// material de sus barras. Todo se entrega como RenderItem para dibujar con el
-// shader iluminado de la escena (el mismo que usa el avion).
+// Aca se toca OpenGL (a traves de Mesh). Construye una sola malla de cubo
+// unidad y, por cada puerta, cuatro matrices de modelo (corte los postes etc) escalando esa malla. El color de cada puerta va en el
+// material de sus barras. Todo se entrega como RenderItem para dibujar con el shader iluminado de la escena
 
 #include "Circuit.h"
 
-#include <glm/gtc/matrix_transform.hpp>  // glm::translate / scale
+#include <glm/gtc/matrix_transform.hpp> 
 
-#include "Primitives.h"                  // primitives::cube
+#include "Primitives.h"
 
 namespace {
 
@@ -21,7 +19,7 @@ constexpr float kGrosor = 2.5f;
 const glm::vec3 kSpecular(0.15f);
 constexpr float kNBrillo = 8.0f;
 
-// orientacion_puerta: matriz que lleva del sistema de la puerta al mundo.
+// matriz que lleva del sistema de la puerta al mundo.
 // La puerta define su propia base: X = lateral (derecha), Y = arriba, Z = normal
 // (hacia adelante). glm::mat3(col0, col1, col2) arma la rotacion con esas
 // columnas; mat4(mat3) la embebe en una matriz de modelo.
@@ -32,28 +30,25 @@ glm::mat4 orientacion_puerta(const circuito::Gate& gate) {
     return glm::mat4(glm::mat3(lateral, arriba, adelante));
 }
 
-} // namespace
+}
 
 namespace circuito {
 
-// -----------------------------------------------------------------------------
-// init: arma la malla y las matrices/materiales de cada puerta.
-// -----------------------------------------------------------------------------
 void Circuit::init(const std::vector<Gate>& gates) {
     modelos_.clear();
     materiales_.clear();
     num_puertas_ = gates.size();
 
     // Una sola malla de cubo unidad; el tamano real de cada barra sale de la
-    // escala de su matriz de modelo (el shader corrige las normales con la
-    // matriz normal, ver Circuit.h decision [4]).
+    // escala de su matriz de modelo (el shader corrige las normales con la matriz normal)
     barra_.load(primitives::cube());
 
     for (const Gate& gate : gates) {
         const glm::mat4 a_puerta = glm::translate(glm::mat4(1.0f), gate.pos) *
                                    orientacion_puerta(gate);
         // El color definitivo se fija en set_next(); aca se usa el de "futura".
-        const Material material{color_estado(Estado::Futura), kSpecular, kNBrillo};
+        const glm::vec3 color = color_estado(Estado::Futura);
+        const Material material{color, color, kSpecular, kNBrillo};
 
         const float w2 = gate.width * 0.5f;
         const float h2 = gate.height * 0.5f;
@@ -87,34 +82,30 @@ void Circuit::init(const std::vector<Gate>& gates) {
         }
     }
 
-    // Estado inicial: la primera puerta es la siguiente (verde).
+    // Estado inicial: la primer puerta es la próxima
     set_next(0);
 }
 
-// -----------------------------------------------------------------------------
-// set_next: pinta cada puerta segun su estado (siguiente / pasada / futura).
-// -----------------------------------------------------------------------------
 void Circuit::set_next(std::size_t next) {
     // Cada puerta aporta 4 barras consecutivas en modelos_ y materiales_.
     for (std::size_t g = 0; g < num_puertas_; ++g) {
         Estado estado;
         if (g == next) {
-            estado = Estado::Siguiente;  // verde: la que hay que pasar
+            estado = Estado::Siguiente; 
         } else if (g < next) {
-            estado = Estado::Pasada;     // violeta: ya se paso
+            estado = Estado::Pasada;    
         } else {
-            estado = Estado::Futura;     // amarillo: todavia no toca
+            estado = Estado::Futura;    
         }
         const glm::vec3 color = color_estado(estado);
         for (std::size_t b = 0; b < 4; ++b) {
             materiales_[g * 4 + b].kd = color;
+            materiales_[g * 4 + b].ka = color;
         }
     }
 }
 
-// -----------------------------------------------------------------------------
-// collect: entrega un RenderItem por barra.
-// -----------------------------------------------------------------------------
+// entrega un RenderItem por barra
 void Circuit::collect(std::vector<RenderItem>& items) const {
     items.clear();
     items.reserve(modelos_.size());
@@ -127,4 +118,4 @@ void Circuit::collect(std::vector<RenderItem>& items) const {
     }
 }
 
-} // namespace circuito
+} 

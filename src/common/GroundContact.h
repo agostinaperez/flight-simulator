@@ -11,8 +11,7 @@ public:
     GroundContact(const terreno::Alturas& alturas, unsigned int celdas,
                   float paso, glm::vec2 origen_xz, float altura_base);
 
-    // Corrige penetraciones y elimina solamente la velocidad dirigida hacia
-    // abajo. Devuelve true mientras el avión está apoyado contra el terreno.
+    // Corrige penetraciones y elimina solamente la velocidad dirigida hacia abajo. Devuelve true mientras el avión está apoyado contra el terreno.
     bool resolve(dlfdm::AircraftState& estado, float despeje) const;
 
 private:

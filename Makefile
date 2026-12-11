@@ -7,16 +7,24 @@ include $(DLFDM_DIR)/dlfdm.mk
 
 BUILD_DIR := build
 BIN_DIR := bin
-TARGET := $(BIN_DIR)/flight-simulator.exe
 
-# Create directories through cmd.exe so the recipes work even when make uses
-# Windows' default command shell (where `mkdir -p` is not supported).
+# Platform-specific executable names, directory creation, and link libraries.
+ifeq ($(OS),Windows_NT)
+EXE_SUFFIX := .exe
+TARGET := $(BIN_DIR)/flight-simulator$(EXE_SUFFIX)
+TEST_TARGET := $(BIN_DIR)/flight-integration-test$(EXE_SUFFIX)
 MKDIR_P = cmd.exe /d /c "if not exist $(subst /,\,$(patsubst %/,%,$(1))) mkdir $(subst /,\,$(patsubst %/,%,$(1)))"
+LDLIBS := -lglfw3 -lopengl32 -lgdi32 -lpthread
+else
+TARGET := $(BIN_DIR)/flight-simulator
+TEST_TARGET := $(BIN_DIR)/flight-integration-test
+MKDIR_P = mkdir -p $(patsubst %/,%,$(1))
+LDLIBS := -lglfw -lGL -ldl -lpthread
+endif
 
 CPPFLAGS := -I$(GLAD_DIR)/include -I$(DLFDM_INC_DIRS) -Ithird_party -Ithird_party/FastNoiseLite -Isrc -Isrc/common
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra
 CFLAGS := -O2 -Wall -Wextra
-LDLIBS := -lglfw3 -lopengl32 -lgdi32 -lpthread
 
 SOURCES_CPP := src/main.cpp
 SOURCES_C := $(GLAD_DIR)/src/gl.c
@@ -63,7 +71,6 @@ $(BUILD_DIR)/%.o: %.cpp
 run: $(TARGET)
 	./$(TARGET)
 
-TEST_TARGET := $(BIN_DIR)/flight-integration-test.exe
 TEST_OBJECT := $(BUILD_DIR)/tests/flight_integration_test.o
 
 $(TEST_TARGET): $(TEST_OBJECT) $(BUILD_DIR)/src/common/InputHandler.o $(BUILD_DIR)/src/common/GroundContact.o $(BUILD_DIR)/src/common/Terrain.o $(BUILD_DIR)/src/common/CameraSystem.o $(BUILD_DIR)/src/common/HudGeometry.o $(BUILD_DIR)/src/common/Circuit.o $(DLFDM_OBJECTS)

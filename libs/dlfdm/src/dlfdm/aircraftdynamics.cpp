@@ -61,9 +61,7 @@ AircraftDynamics::StateDerivatives AircraftDynamics::compute_derivatives(const A
                 cp * st * cy + sp * sy,     cp * st * sy - sp * cy,    cp * ct
                 );
 
-    // -------------------------------------------------------------------------
     // Flat earth approximation
-    // -------------------------------------------------------------------------
 
     // Navigation equations
     // Aircraft simulation and control, 1st Ed. - Stevens & Lewis

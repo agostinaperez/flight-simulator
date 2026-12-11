@@ -5,7 +5,7 @@
 #pragma once                         
 
 #include "MeshData.h" 
-#include <stdexcept>                  // std::invalid_argument (guard de gajos)
+#include <stdexcept>    
 
 // namespace primitives. NO es una clase x ende no hace falta instanciarla ni constructores. Son funciones q viven acá
 namespace primitives {

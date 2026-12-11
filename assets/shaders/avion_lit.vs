@@ -1,11 +1,11 @@
-// avion_lit.vs — Vertex shader de la aeronave ILUMINADA (Práctico 9).
-//
-// Como el terreno_lit.vs, calcula posición y normal en coordenadas de MUNDO. La
-// diferencia importante es la MATRIZ NORMAL (uMatNormal): las piezas del avión
+// vertex shader del avion iluminado
+// Calcula posición y normal en coordenadas de mundo. La diferencia importante es la matriz normal pq las piezas del avión
 // tienen escalado NO uniforme (las placas se generan con cube(escala)), y para
-// transformar una normal NO se puede usar la matriz de modelo directamente (deja
-// de ser perpendicular a la superficie). La matriz correcta es G = (M^-1)^T, que
+// transformar una normal NO se puede usar la matriz de modelo directamente (deja de ser perpendicular a la superficie). La matriz correcta es G = (M^-1)^T, que
 // se calcula UNA vez por pieza en el CPU y llega como uniform mat3.
+
+
+//la gpu lo ejecuta 1 vez por vertice durante en gldrawelements.Los datos vienen de los uniforms, y del VBO
 
 #version 460 core
 
@@ -22,8 +22,8 @@ out vec3 vNormalMundo;
 
 void main()
 {
-    vec4 posMundo = uModel * vec4(aPos, 1.0);
-    vPosMundo     = posMundo.xyz;
-    vNormalMundo  = uMatNormal * aNormal;  // la normal, con la matriz normal
-    gl_Position   = uProjection * uView * posMundo;
+    vec4 posMundo = uModel * vec4(aPos, 1.0); //llevo la posicion al mundo
+    vPosMundo     = posMundo.xyz; //lo paso a vec3
+    vNormalMundo  = uMatNormal * aNormal;  // transformo la normal al espacio del mundo con la matriz normal.
+    gl_Position   = uProjection * uView * posMundo; //le digo al pipeline gráfico dónde queda ese vértice en el espacio de dibujo de la cámara
 }

@@ -15,7 +15,6 @@ namespace jettrainer {
 ///
 static TrimPoint tc_ISA5000TAS150(void)
 {
-    // -------------------------------------------------------------------------
     // The control positions are calculated solving the aircraft equilibrium
     // force and moment equations in the symmetry plane (XZ) for the condition:
     // Altitude: 5000 [m], TAS = 150 [m/s], theta = 0 [deg] -> u = 149.992 m/s
@@ -28,7 +27,6 @@ static TrimPoint tc_ISA5000TAS150(void)
     // Verified over a 60 s run: altitude stays within +-20 m of 5000 m
     // (residual phugoid).
     // Do not change any of these values as it will break the equilibrium!
-    // -------------------------------------------------------------------------
     TrimPoint trim_point{};
 
     trim_point.state.inertial_position = glm::vec3(0.0f,0.0f,-5000.0f);  // [m] - NED Ref. System: North, East, Down

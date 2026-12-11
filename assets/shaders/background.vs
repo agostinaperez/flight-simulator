@@ -1,14 +1,9 @@
-// background.vs — Vertex shader del fondo (cielo + suelo continuado), Práctico 8.
-//
+// vertex shader del fondo, no le pongo _lit al final pq sirve tanto para si está o no iluminado
 // El fondo es un CUBO centrado en el ojo (la cámara) al que se le aplica una
-// textura cubemap. Este shader:
-//   * NO usa la matriz de modelo: el cubo está en el origen de su propio sistema.
-//   * Usa una matriz de VISTA SIN TRASLACIÓN (solo la rotación): así el cubo
-//     "sigue" al observador, que no tiene forma de medir su distancia (sin
-//     parallax => lo percibe como infinitamente lejano).
-//   * Pasa la POSICIÓN del vértice como vDireccion: como el cubo está centrado
-//     en el origen, la posición de cada vértice ES la dirección desde el centro
-//     con la que se muestrea el cubemap. No hace falta que sea unitaria.
+// textura cubemap. Este shader no usa la matriz de modelo: el cubo está en el origen de su propio sistema
+// Usa una matriz de VISTA SIN TRASLACIÓN (solo la rotación) así el cubo "sigue" al observador
+// Pasa la pos del vértice como vDireccion: como el cubo está centrado en el origen, la posición de cada vértice ES la dirección desde el centro
+// con la que se muestrea el cubemap. No hace falta que sea unitaria
 
 #version 460 core
 
